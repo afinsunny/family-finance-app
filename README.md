@@ -30,6 +30,25 @@ SHA-1. Keep the repository private.
 
 Release key SHA-1: `E3:87:3D:3D:AF:90:48:BF:29:DC:9B:9A:A9:8C:ED:75:94:E0:8F:B7`
 
+## Google Drive sync setup (once)
+
+1. Open https://console.cloud.google.com, create a project (e.g. "Family Finance").
+2. APIs & Services → Library → enable **Google Drive API**.
+3. OAuth consent screen: External; add the shared Google account as a test user (or publish the app). Add scope `.../auth/drive.appdata`.
+4. Credentials → Create OAuth client ID → **Android**: package `com.afinsunny.family_finance`, SHA-1 `E3:87:3D:3D:AF:90:48:BF:29:DC:9B:9A:A9:8C:ED:75:94:E0:8F:B7`.
+5. Credentials → Create OAuth client ID → **Web application** (no URLs needed). Copy its client ID.
+6. In the app on each phone: More → Sync between phones → paste the Web client ID → Sign in with Google (same account on both phones).
+
+Each phone writes `device-<id>.json` into Drive's hidden app folder and merges the other phone's file record by record (newest edit wins), on open, on resume, 4 s after a change, every 30 s, and on Sync now.
+
+## Features
+Dashboard (income / spent / remaining cards, Jan–Dec bars, monthly donut), quick add, categories (merge, archive),
+budgets with daily alert, recurring (incl. every 2 months), accounts (bank/card/cash, Me/Neethu/Joint), card cycles,
+card EMIs and Pay bill, money lent with partial repayments, loans with amortisation and what-if EMI, assets and
+investments with a 20-year estimate, planned events, 12-month cash flow, bill scanning (on-phone OCR, optional Claude
+API key) with learned categories, reminders, backup/CSV export, import (incl. the old HTML planner), history cleanup,
+app lock.
+
 ## Phases
 
 1. Data model, local JSON, quick add, categories, budgets, recurring, dashboard, app lock

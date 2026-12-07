@@ -55,6 +55,8 @@ const _expenseTree = <(String, String, String, int, List<(String, String, String
   ('c_loans', 'Loans & EMIs', 'card', 0xFF64748B, [
     ('c_loan_card', 'Loan taken on card', 'card'),
     ('c_loan_vipin', 'Vipin Loan EMI', 'payments'),
+    ('c_loan_card_emi', 'Card EMI', 'card'),
+    ('c_card_fees', 'Card fees & charges', 'receipt'),
   ]),
   ('c_savings', 'Savings & Investments', 'savings', 0xFF84CC16, [
     ('c_sav_mf', 'Mutual Fund SIP', 'trending'),

@@ -10,6 +10,7 @@ import '../scope.dart';
 import '../widgets/category_picker.dart';
 import '../widgets/common.dart';
 import '../widgets/txn_sheet.dart';
+import 'plan_extra.dart';
 import 'recurring_edit.dart';
 
 class PlanScreen extends StatefulWidget {
@@ -25,6 +26,7 @@ class _PlanScreenState extends State<PlanScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
+      if (tab < 2)
       Row(children: [
         IconButton(onPressed: () => setState(() => month = addMonths(month, -1)), icon: const Icon(Icons.chevron_left)),
         Expanded(
@@ -35,15 +37,24 @@ class _PlanScreenState extends State<PlanScreen> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: SegmentedButton<int>(
+          showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: 0, label: Text('Budgets'), icon: Icon(Icons.pie_chart_outline)),
-            ButtonSegment(value: 1, label: Text('Recurring'), icon: Icon(Icons.event_repeat)),
+            ButtonSegment(value: 0, label: FittedBox(child: Text('Budgets'))),
+            ButtonSegment(value: 1, label: FittedBox(child: Text('Recurring'))),
+            ButtonSegment(value: 2, label: FittedBox(child: Text('Cash flow'))),
+            ButtonSegment(value: 3, label: FittedBox(child: Text('Events'))),
           ],
           selected: {tab},
           onSelectionChanged: (v) => setState(() => tab = v.first),
         ),
       ),
-      if (tab == 0) _Budgets(month: month) else _RecurringList(month: month),
+      if (tab >= 2) const SizedBox(height: 8),
+      switch (tab) {
+        0 => _Budgets(month: month),
+        1 => _RecurringList(month: month),
+        2 => const CashFlowView(),
+        _ => const EventsView(),
+      },
     ]);
   }
 }

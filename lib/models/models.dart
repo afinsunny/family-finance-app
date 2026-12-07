@@ -18,7 +18,16 @@ class Col {
   static const recurring = 'recurring';
   static const budgets = 'budgets';
   static const settings = 'settings';
-  static const all = [people, accounts, categories, txns, recurring, budgets, settings];
+  static const cardEmis = 'cardEmis';
+  static const lendings = 'lendings';
+  static const loans = 'loans';
+  static const assets = 'assets';
+  static const investments = 'investments';
+  static const events = 'events';
+  static const bills = 'bills';
+  static const rules = 'categoryRules';
+  static const all = [people, accounts, categories, txns, recurring, budgets, settings, cardEmis, lendings, loans,
+    assets, investments, events, bills, rules];
 }
 
 abstract class Rec {
@@ -69,6 +78,7 @@ class Account extends Rec {
   int? billDay;
   int? dueDay;
   int? creditLimit;
+  String last4;
   String note;
   Account(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
       {required this.name,
@@ -80,6 +90,7 @@ class Account extends Rec {
       this.billDay,
       this.dueDay,
       this.creditLimit,
+      this.last4 = '',
       this.note = ''});
   Account.fromJson(super.j)
       : name = _s(j['name']) ?? '',
@@ -92,6 +103,7 @@ class Account extends Rec {
         billDay = j['billDay'] == null ? null : _i(j['billDay']),
         dueDay = j['dueDay'] == null ? null : _i(j['dueDay']),
         creditLimit = j['creditLimit'] == null ? null : _i(j['creditLimit']),
+        last4 = _s(j['last4']) ?? '',
         note = _s(j['note']) ?? '',
         super.fromJson();
   @override
@@ -106,6 +118,7 @@ class Account extends Rec {
         'billDay': billDay,
         'dueDay': dueDay,
         'creditLimit': creditLimit,
+        'last4': last4,
         'note': note,
       };
 }
@@ -165,6 +178,9 @@ class Txn extends Rec {
   String? billId;
   String? recurringId;
   String? occurrence; // yyyy-MM of the recurring occurrence this pays
+  String? lendingId; // money lent out / repaid
+  String? loanId; // repayment from a family member for a loan taken for them
+  String? cardEmiId; // auto-posted card EMI
   Txn(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
       {required this.type,
       required this.amount,
@@ -176,7 +192,10 @@ class Txn extends Rec {
       this.note = '',
       this.billId,
       this.recurringId,
-      this.occurrence});
+      this.occurrence,
+      this.lendingId,
+      this.loanId,
+      this.cardEmiId});
   Txn.fromJson(super.j)
       : type = TxnType.values.firstWhere((e) => e.name == j['type'],
             orElse: () => TxnType.expense),
@@ -190,10 +209,16 @@ class Txn extends Rec {
         billId = _s(j['billId']),
         recurringId = _s(j['recurringId']),
         occurrence = _s(j['occurrence']),
+        lendingId = _s(j['lendingId']),
+        loanId = _s(j['loanId']),
+        cardEmiId = _s(j['cardEmiId']),
         super.fromJson();
   @override
   Json toJson() => {
         ...baseJson(),
+        'lendingId': lendingId,
+        'loanId': loanId,
+        'cardEmiId': cardEmiId,
         'type': type.name,
         'amount': amount,
         'date': date,
@@ -322,4 +347,283 @@ class SharedSettings extends Rec {
         'returnDebt': returnDebt,
         'lastCleanupReminder': lastCleanupReminder,
       };
+}
+
+
+/// An EMI running on a credit card (e.g. a phone bought on EMI).
+/// One charge per month is posted to the card automatically.
+class CardEmi extends Rec {
+  String cardId;
+  String name;
+  int amount; // paise per month
+  String startMonth; // yyyy-MM of the first EMI
+  int months; // total number of EMIs
+  String? forPerson; // name, if taken for family (they repay)
+  String note;
+  CardEmi(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.cardId, required this.name, required this.amount, required this.startMonth,
+      required this.months, this.forPerson, this.note = ''});
+  CardEmi.fromJson(super.j)
+      : cardId = _s(j['cardId']) ?? '',
+        name = _s(j['name']) ?? '',
+        amount = _i(j['amount']),
+        startMonth = _s(j['startMonth']) ?? '2026-01',
+        months = _i(j['months'], 1).clamp(1, 600),
+        forPerson = _s(j['forPerson']),
+        note = _s(j['note']) ?? '',
+        super.fromJson();
+  @override
+  Json toJson() => {
+        ...baseJson(),
+        'cardId': cardId,
+        'name': name,
+        'amount': amount,
+        'startMonth': startMonth,
+        'months': months,
+        'forPerson': forPerson,
+        'note': note,
+      };
+}
+
+/// Money given to someone that should come back.
+class Lending extends Rec {
+  String person;
+  int amount; // paise
+  String date; // yyyy-MM-dd given
+  String? dueDate; // expected return
+  String? accountId; // taken from (null = no balance change)
+  String note;
+  Lending(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.person, required this.amount, required this.date, this.dueDate, this.accountId, this.note = ''});
+  Lending.fromJson(super.j)
+      : person = _s(j['person']) ?? '',
+        amount = _i(j['amount']),
+        date = _s(j['date']) ?? '2026-01-01',
+        dueDate = _s(j['dueDate']),
+        accountId = _s(j['accountId']),
+        note = _s(j['note']) ?? '',
+        super.fromJson();
+  @override
+  Json toJson() => {
+        ...baseJson(),
+        'person': person,
+        'amount': amount,
+        'date': date,
+        'dueDate': dueDate,
+        'accountId': accountId,
+        'note': note,
+      };
+}
+
+/// A loan I owe (home, car, personal, gold, credit-card loan…).
+class Loan extends Rec {
+  String name;
+  String lender;
+  String kind; // home | car | personal | gold | card | other
+  int principal; // original amount (paise)
+  double rate; // % per year
+  int emi; // paise
+  String startMonth; // first EMI month
+  int tenureMonths;
+  int emiDay;
+  int outstanding; // paise, as of [outstandingAsOf]
+  String outstandingAsOf; // yyyy-MM: balance after that month's EMI
+  String? recurringId; // the recurring payment that pays the EMI
+  String? forPerson; // taken for a family member who repays me
+  String note;
+  Loan(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.name, this.lender = '', this.kind = 'other', this.principal = 0, this.rate = 0, this.emi = 0,
+      required this.startMonth, this.tenureMonths = 0, this.emiDay = 10, this.outstanding = 0,
+      required this.outstandingAsOf, this.recurringId, this.forPerson, this.note = ''});
+  Loan.fromJson(super.j)
+      : name = _s(j['name']) ?? '',
+        lender = _s(j['lender']) ?? '',
+        kind = _s(j['kind']) ?? 'other',
+        principal = _i(j['principal']),
+        rate = _d(j['rate']),
+        emi = _i(j['emi']),
+        startMonth = _s(j['startMonth']) ?? '2026-01',
+        tenureMonths = _i(j['tenureMonths']),
+        emiDay = _i(j['emiDay'], 10).clamp(1, 31),
+        outstanding = _i(j['outstanding']),
+        outstandingAsOf = _s(j['outstandingAsOf']) ?? '2026-01',
+        recurringId = _s(j['recurringId']),
+        forPerson = _s(j['forPerson']),
+        note = _s(j['note']) ?? '',
+        super.fromJson();
+  @override
+  Json toJson() => {
+        ...baseJson(),
+        'name': name,
+        'lender': lender,
+        'kind': kind,
+        'principal': principal,
+        'rate': rate,
+        'emi': emi,
+        'startMonth': startMonth,
+        'tenureMonths': tenureMonths,
+        'emiDay': emiDay,
+        'outstanding': outstanding,
+        'outstandingAsOf': outstandingAsOf,
+        'recurringId': recurringId,
+        'forPerson': forPerson,
+        'note': note,
+      };
+}
+
+/// FD, RD, gold, property, vehicle, chit, ULIP, other.
+class Asset extends Rec {
+  String name;
+  String type; // fd | rd | gold | property | vehicle | chit | ulip | other
+  int value; // current value, paise
+  double rate; // % a year for FD/RD (0 = not projected)
+  int monthly; // monthly contribution for RD / chit (paise)
+  String? maturity; // yyyy-MM-dd
+  String? ownerId;
+  String note;
+  Asset(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.name, this.type = 'other', this.value = 0, this.rate = 0, this.monthly = 0, this.maturity,
+      this.ownerId, this.note = ''});
+  Asset.fromJson(super.j)
+      : name = _s(j['name']) ?? '',
+        type = _s(j['type']) ?? 'other',
+        value = _i(j['value']),
+        rate = _d(j['rate']),
+        monthly = _i(j['monthly']),
+        maturity = _s(j['maturity']),
+        ownerId = _s(j['ownerId']),
+        note = _s(j['note']) ?? '',
+        super.fromJson();
+  @override
+  Json toJson() => {
+        ...baseJson(),
+        'name': name,
+        'type': type,
+        'value': value,
+        'rate': rate,
+        'monthly': monthly,
+        'maturity': maturity,
+        'ownerId': ownerId,
+        'note': note,
+      };
+}
+
+/// Mutual fund or other market investment.
+class Investment extends Rec {
+  String name;
+  String type; // equity | hybrid | debt
+  int invested; // paise
+  int currentValue; // paise
+  int sip; // monthly SIP, paise
+  int sipDay;
+  Investment(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.name, this.type = 'equity', this.invested = 0, this.currentValue = 0, this.sip = 0,
+      this.sipDay = 5});
+  Investment.fromJson(super.j)
+      : name = _s(j['name']) ?? '',
+        type = _s(j['type']) ?? 'equity',
+        invested = _i(j['invested']),
+        currentValue = _i(j['currentValue']),
+        sip = _i(j['sip']),
+        sipDay = _i(j['sipDay'], 5).clamp(1, 31),
+        super.fromJson();
+  @override
+  Json toJson() => {
+        ...baseJson(),
+        'name': name,
+        'type': type,
+        'invested': invested,
+        'currentValue': currentValue,
+        'sip': sip,
+        'sipDay': sipDay,
+      };
+}
+
+/// A one-off planned expense or expected income in a future month.
+class PlannedEvent extends Rec {
+  String name;
+  String month; // yyyy-MM
+  int amount;
+  CatKind direction;
+  String? categoryId;
+  String? paidFromAssetId; // e.g. ULIP paid from Amma Chitti: no effect on cash flow
+  PlannedEvent(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.name, required this.month, required this.amount, this.direction = CatKind.expense,
+      this.categoryId, this.paidFromAssetId});
+  PlannedEvent.fromJson(super.j)
+      : name = _s(j['name']) ?? '',
+        month = _s(j['month']) ?? '2026-01',
+        amount = _i(j['amount']),
+        direction = j['direction'] == 'income' ? CatKind.income : CatKind.expense,
+        categoryId = _s(j['categoryId']),
+        paidFromAssetId = _s(j['paidFromAssetId']),
+        super.fromJson();
+  @override
+  Json toJson() => {
+        ...baseJson(),
+        'name': name,
+        'month': month,
+        'amount': amount,
+        'direction': direction.name,
+        'categoryId': categoryId,
+        'paidFromAssetId': paidFromAssetId,
+      };
+}
+
+class BillItem {
+  String name;
+  int amount;
+  String? categoryId;
+  BillItem(this.name, this.amount, this.categoryId);
+  BillItem.fromJson(Json j)
+      : name = _s(j['name']) ?? '',
+        amount = _i(j['amount']),
+        categoryId = _s(j['categoryId']);
+  Json toJson() => {'name': name, 'amount': amount, 'categoryId': categoryId};
+}
+
+/// A scanned purchase bill. Its split expenses are Txns with billId.
+class Bill extends Rec {
+  String store;
+  String date;
+  int total;
+  String? imageFile; // file name in the app's bills folder (also uploaded to Drive)
+  List<BillItem> items;
+  Bill(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.store, required this.date, required this.total, this.imageFile, List<BillItem>? items})
+      : items = items ?? [];
+  Bill.fromJson(super.j)
+      : store = _s(j['store']) ?? '',
+        date = _s(j['date']) ?? '2026-01-01',
+        total = _i(j['total']),
+        imageFile = _s(j['imageFile']),
+        items = (j['items'] is List)
+            ? (j['items'] as List).whereType<Map>().map((m) => BillItem.fromJson(Map<String, dynamic>.from(m))).toList()
+            : [],
+        super.fromJson();
+  @override
+  Json toJson() => {
+        ...baseJson(),
+        'store': store,
+        'date': date,
+        'total': total,
+        'imageFile': imageFile,
+        'items': items.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// Learned bill-item → category mapping (id = normalised item text).
+class CategoryRule extends Rec {
+  String text;
+  String categoryId;
+  int hits;
+  CategoryRule(super.id, super.createdAt, super.updatedAt, super.updatedBy, super.deleted,
+      {required this.text, required this.categoryId, this.hits = 1});
+  CategoryRule.fromJson(super.j)
+      : text = _s(j['text']) ?? '',
+        categoryId = _s(j['categoryId']) ?? '',
+        hits = _i(j['hits'], 1),
+        super.fromJson();
+  @override
+  Json toJson() => {...baseJson(), 'text': text, 'categoryId': categoryId, 'hits': hits};
 }

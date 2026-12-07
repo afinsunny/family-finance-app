@@ -33,7 +33,7 @@ jobs:
       - name: Build release APK
         run: |
           flutter build apk --release \
-            --build-name=0.1.${{ github.run_number }} \
+            --build-name=1.0.${{ github.run_number }} \
             --build-number=${{ github.run_number }}
           cp build/app/outputs/flutter-apk/app-release.apk family-finance-0.1.${{ github.run_number }}.apk
 
@@ -47,6 +47,6 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: build-${{ github.run_number }}
-          name: Build ${{ github.run_number }} (v0.1.${{ github.run_number }})
+          name: Build ${{ github.run_number }} (v1.0.${{ github.run_number }})
           body: Automatic build from ${{ github.sha }}. Download the .apk below on your phone and install.
           files: family-finance-*.apk

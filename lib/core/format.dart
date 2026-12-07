@@ -51,3 +51,6 @@ int? parseAmount(String text) {
   if (v > 1e11) return null; // sanity cap: ₹1,000 crore
   return rupeesToPaise(v);
 }
+
+/// e.g. 07-Dec-2026 3:05 PM
+String fmtDateTime(DateTime d) => '${fmtDate(d)} ${DateFormat('h:mm a').format(d)}';

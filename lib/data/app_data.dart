@@ -5,7 +5,11 @@ import '../models/models.dart';
 /// the app doesn't know about (added by a newer version on the other phone)
 /// are kept and synced, never dropped.
 class AppData {
-  static const formatVersion = 1;
+  /// Bump when records need migrating (see migrate.dart).
+  static const formatVersion = 2;
+
+  /// Format of the data as loaded (before migration).
+  int format;
 
   /// collection -> id -> record json
   final Map<String, Map<String, Json>> cols;
@@ -13,7 +17,7 @@ class AppData {
   /// Highest updatedAt seen (hybrid logical clock).
   int clock;
 
-  AppData({Map<String, Map<String, Json>>? cols, this.clock = 0})
+  AppData({Map<String, Map<String, Json>>? cols, this.clock = 0, this.format = formatVersion})
       : cols = cols ?? {};
 
   Map<String, Json> col(String name) => cols.putIfAbsent(name, () => {});
@@ -34,14 +38,15 @@ class AppData {
       });
     }
     final clock = j['clock'] is int ? j['clock'] as int : 0;
-    final d = AppData(cols: cols, clock: clock);
+    final format = j['format'] is int ? j['format'] as int : 1;
+    final d = AppData(cols: cols, clock: clock, format: format);
     d.clock = d.maxUpdatedAt() > clock ? d.maxUpdatedAt() : clock;
     return d;
   }
 
   Json toJson() => {
         'app': 'family-finance',
-        'format': formatVersion,
+        'format': format,
         'clock': clock,
         'collections': {
           for (final e in cols.entries) e.key: e.value.values.toList(),
@@ -62,7 +67,7 @@ class AppData {
   AppData copy() => AppData(cols: {
         for (final e in cols.entries)
           e.key: {for (final r in e.value.entries) r.key: Map<String, dynamic>.from(r.value)}
-      }, clock: clock);
+      }, clock: clock, format: format);
 
   int get recordCount => cols.values.fold(0, (a, c) => a + c.length);
 }

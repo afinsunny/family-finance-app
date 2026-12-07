@@ -97,7 +97,16 @@ class _CategoryPickerState extends State<_CategoryPicker> {
       );
     }
 
-    final children = <Widget>[];
+    final children = <Widget>[
+      ListTile(
+        leading: const CircleAvatar(child: Icon(Icons.add)),
+        title: Text(query.isEmpty ? '+ New category' : '+ New category "$query"'),
+        onTap: () async {
+          final id = await createCategoryFlow(context, query, widget.kind);
+          if (id != null && context.mounted) Navigator.pop(context, id);
+        },
+      ),
+    ];
     if (query.isEmpty) {
       final recent = calc.recentCategories(widget.kind);
       if (recent.isNotEmpty) {
@@ -138,17 +147,6 @@ class _CategoryPickerState extends State<_CategoryPicker> {
         if (c.id == dup?.id) continue;
         children.add(tile(c));
       }
-      if (!exact) {
-        children.add(ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.add)),
-          title: Text('Create new category "$query"'),
-          subtitle: dup != null ? Text('A similar one exists: ${dup.name}') : null,
-          onTap: () async {
-            final id = await createCategoryFlow(context, query, widget.kind);
-            if (id != null && context.mounted) Navigator.pop(context, id);
-          },
-        ));
-      }
     }
 
     return DraggableScrollableSheet(
@@ -177,29 +175,43 @@ class _CategoryPickerState extends State<_CategoryPicker> {
   }
 }
 
-/// Asks where to put a new category (top level or under a parent), creates it
-/// and returns its id.
+/// One small dialog: type a name (similar existing ones are offered instead),
+/// optionally choose a main category, Create. Returns the new or chosen id.
 Future<String?> createCategoryFlow(BuildContext context, String name, CatKind kind) async {
   final store = StoreScope.read(context);
-  final tops = store.categories.where((c) => c.isTop && c.kind == kind && !c.archived).toList()
-    ..sort((a, b) => a.name.compareTo(b.name));
-  final dup = findDuplicate(store.categories.where((c) => c.kind == kind).toList(), name);
-  if (dup != null && normalizeName(dup.name) == normalizeName(name)) return dup.id;
+  final all = store.categories.where((c) => c.kind == kind && !c.archived).toList();
+  final tops = all.where((c) => c.isTop).toList()..sort((a, b) => a.name.compareTo(b.name));
+  final ctl = TextEditingController(text: name.trim());
   String? parentId;
-  final ok = await showDialog<bool>(
+  final result = await showDialog<String>(
     context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, setS) => AlertDialog(
-        title: Text('New category "$name"'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    builder: (c) => StatefulBuilder(builder: (c, setS) {
+      final typed = ctl.text.trim();
+      final dup = typed.isEmpty ? null : findDuplicate(all, typed);
+      final exact = dup != null && normalizeName(dup.name) == normalizeName(typed);
+      return AlertDialog(
+        title: const Text('New category'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(
+            controller: ctl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()),
+            onChanged: (_) => setS(() {}),
+          ),
           if (dup != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text('"${dup.name}" looks similar. Create a new one anyway?'),
+              padding: const EdgeInsets.only(top: 8),
+              child: ActionChip(
+                avatar: Icon(iconFor(dup.icon), size: 16, color: Color(dup.color)),
+                label: Text(exact ? '"${dup.name}" exists, use it' : 'Use "${dup.name}" instead'),
+                onPressed: () => Navigator.pop(c, dup.id),
+              ),
             ),
+          const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
             initialValue: parentId,
-            decoration: const InputDecoration(labelText: 'Put it under'),
+            decoration: const InputDecoration(labelText: 'Under (optional)'),
             items: [
               const DropdownMenuItem(value: null, child: Text('Nothing (main category)')),
               for (final t in tops) DropdownMenuItem(value: t.id, child: Text(t.name)),
@@ -208,20 +220,26 @@ Future<String?> createCategoryFlow(BuildContext context, String name, CatKind ki
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Create')),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: typed.isEmpty || exact
+                ? null
+                : () {
+                    final parent = store.category(parentId);
+                    final cat = Category(newId(), 0, 0, '', false,
+                        name: typed,
+                        parentId: parentId,
+                        kind: kind,
+                        icon: parent?.icon ?? 'category',
+                        color: parent?.color ?? kColors[store.categories.length % kColors.length]);
+                    store.put(Col.categories, cat);
+                    Navigator.pop(c, cat.id);
+                  },
+            child: const Text('Create'),
+          ),
         ],
-      ),
-    ),
+      );
+    }),
   );
-  if (ok != true) return null;
-  final parent = store.category(parentId);
-  final cat = Category(newId(), 0, 0, '', false,
-      name: name.trim(),
-      parentId: parentId,
-      kind: kind,
-      icon: parent?.icon ?? 'category',
-      color: parent?.color ?? kColors[store.categories.length % kColors.length]);
-  store.put(Col.categories, cat);
-  return cat.id;
+  return result;
 }

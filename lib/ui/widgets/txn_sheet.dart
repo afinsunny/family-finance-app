@@ -19,6 +19,7 @@ Future<void> showTxnSheet(BuildContext context,
     int? amount,
     DateTime? date,
     String? accountId,
+    String? toAccountId,
     String? note,
     String? recurringId,
     String? occurrence}) {
@@ -34,6 +35,7 @@ Future<void> showTxnSheet(BuildContext context,
         amount: amount,
         date: date,
         accountId: accountId,
+        toAccountId: toAccountId,
         note: note,
         recurringId: recurringId,
         occurrence: occurrence),
@@ -43,7 +45,7 @@ Future<void> showTxnSheet(BuildContext context,
 class TxnSheet extends StatefulWidget {
   final Txn? edit;
   final TxnType type;
-  final String? categoryId, accountId, note, recurringId, occurrence;
+  final String? categoryId, accountId, toAccountId, note, recurringId, occurrence;
   final int? amount;
   final DateTime? date;
   const TxnSheet(
@@ -54,6 +56,7 @@ class TxnSheet extends StatefulWidget {
       this.amount,
       this.date,
       this.accountId,
+      this.toAccountId,
       this.note,
       this.recurringId,
       this.occurrence});
@@ -79,7 +82,7 @@ class _TxnSheetState extends State<TxnSheet> {
     _note.text = e?.note ?? widget.note ?? '';
     cat = e?.categoryId ?? widget.categoryId;
     acc = e?.accountId ?? widget.accountId;
-    toAcc = e?.toAccountId;
+    toAcc = e?.toAccountId ?? widget.toAccountId;
     date = e != null ? parseDayKey(e.date) : dayOnly(widget.date ?? DateTime.now());
     who = e?.enteredBy;
   }
@@ -92,6 +95,11 @@ class _TxnSheetState extends State<TxnSheet> {
     final s = StoreScope.read(context);
     who ??= s.me;
     acc ??= _defaultAccount(s);
+    if (type == TxnType.transfer && acc == toAcc) {
+      final banks = s.accounts.where((a) => !a.archived && a.type == AccountType.bank && a.id != toAcc).toList()
+        ..sort((a, b) => (a.ownerId == s.me ? 0 : 1).compareTo(b.ownerId == s.me ? 0 : 1));
+      acc = banks.isEmpty ? null : banks.first.id;
+    }
   }
 
   String? _defaultAccount(Store s) {
@@ -189,15 +197,21 @@ class _TxnSheetState extends State<TxnSheet> {
     final t0 = today();
     final planned = date.isAfter(t0);
 
-    Widget accountChips(String? value, ValueChanged<String> onSel) => Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final a in accounts)
-            ChoiceChip(
-              label: Text(a.name),
-              avatar: Icon(_accIcon(a.type), size: 16),
-              selected: value == a.id,
-              onSelected: (_) => onSel(a.id),
-            ),
-        ]);
+    Widget accountChips(String? value, ValueChanged<String> onSel) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final a in accounts)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: Text(a.type == AccountType.card && a.last4.isNotEmpty ? '${a.name} ··${a.last4}' : a.name),
+                  avatar: Icon(_accIcon(a.type), size: 16),
+                  selected: value == a.id,
+                  onSelected: (_) => onSel(a.id),
+                ),
+              ),
+          ]),
+        );
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -247,7 +261,7 @@ class _TxnSheetState extends State<TxnSheet> {
                 ),
               ActionChip(
                 avatar: const Icon(Icons.search, size: 16),
-                label: const Text('All / new'),
+                label: const Text('Search / + New'),
                 onPressed: () async {
                   final id = await pickCategory(context, kind: kind);
                   if (id != null) setState(() => cat = id);

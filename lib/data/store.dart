@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../models/models.dart';
 import 'app_data.dart';
 import 'merge.dart';
+import 'migrate.dart';
 import 'seed.dart';
 import 'storage.dart';
 
@@ -22,6 +23,9 @@ class DeviceSettings {
   String themeMode; // system | light | dark
   int pendingChanges;
   int? lastSyncAt;
+  String? driveClientId; // Web OAuth client id from Google Cloud
+  bool syncOn; // signed in to Google Drive sync on this phone
+  String? syncEmail;
   DeviceSettings(
       {required this.deviceId,
       this.personId,
@@ -29,7 +33,10 @@ class DeviceSettings {
       this.lastDailyCheck,
       this.themeMode = 'system',
       this.pendingChanges = 0,
-      this.lastSyncAt});
+      this.lastSyncAt,
+      this.driveClientId,
+      this.syncOn = false,
+      this.syncEmail});
   factory DeviceSettings.fromJson(Map<String, dynamic> j) => DeviceSettings(
         deviceId: j['deviceId'] as String? ?? newId(),
         personId: j['personId'] as String?,
@@ -38,6 +45,9 @@ class DeviceSettings {
         themeMode: j['themeMode'] as String? ?? 'system',
         pendingChanges: j['pendingChanges'] as int? ?? 0,
         lastSyncAt: j['lastSyncAt'] as int?,
+        driveClientId: j['driveClientId'] as String?,
+        syncOn: j['syncOn'] == true,
+        syncEmail: j['syncEmail'] as String?,
       );
   Map<String, dynamic> toJson() => {
         'deviceId': deviceId,
@@ -47,6 +57,9 @@ class DeviceSettings {
         'themeMode': themeMode,
         'pendingChanges': pendingChanges,
         'lastSyncAt': lastSyncAt,
+        'driveClientId': driveClientId,
+        'syncOn': syncOn,
+        'syncEmail': syncEmail,
       };
 }
 
@@ -63,7 +76,7 @@ class Store extends ChangeNotifier {
 
   /// In-memory store for tests.
   factory Store.memory({AppData? data, String personId = pAfin, String deviceId = 'test-device'}) =>
-      Store._(data ?? buildSeed(), DeviceSettings(deviceId: deviceId, personId: personId), null, null);
+      Store._(migrate(data ?? buildSeed()), DeviceSettings(deviceId: deviceId, personId: personId), null, null);
 
   static Future<Store> open() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -72,9 +85,11 @@ class Store extends ChangeNotifier {
     final dj = await deviceFile.read();
     final device = dj == null ? DeviceSettings(deviceId: newId()) : DeviceSettings.fromJson(dj);
     final raw = await dataFile.read();
-    final data = raw == null ? buildSeed() : AppData.fromJson(raw);
+    final loaded = raw == null ? buildSeed() : AppData.fromJson(raw);
+    final before = loaded.format;
+    final data = migrate(loaded);
     final s = Store._(data, device, dataFile, deviceFile);
-    if (raw == null) await s._persist();
+    if (raw == null || before != data.format) await s._persist();
     if (dj == null) await s.saveDevice();
     return s;
   }
@@ -126,6 +141,14 @@ class Store extends ChangeNotifier {
   List<Txn> get txns => _list(Col.txns, Txn.fromJson);
   List<Recurring> get recurring => _list(Col.recurring, Recurring.fromJson);
   List<Budget> get budgets => _list(Col.budgets, Budget.fromJson);
+  List<CardEmi> get cardEmis => _list(Col.cardEmis, CardEmi.fromJson);
+  List<Lending> get lendings => _list(Col.lendings, Lending.fromJson);
+  List<Loan> get loans => _list(Col.loans, Loan.fromJson);
+  List<Asset> get assets => _list(Col.assets, Asset.fromJson);
+  List<Investment> get investments => _list(Col.investments, Investment.fromJson);
+  List<PlannedEvent> get events => _list(Col.events, PlannedEvent.fromJson);
+  List<Bill> get bills => _list(Col.bills, Bill.fromJson);
+  List<CategoryRule> get rules => _list(Col.rules, CategoryRule.fromJson);
   SharedSettings get settings {
     final j = _data.col(Col.settings)['shared'];
     return j == null
@@ -201,7 +224,7 @@ class Store extends ChangeNotifier {
 
   /// Applies records from another phone (sync). Returns how many changed.
   int mergeIncoming(AppData incoming) {
-    final r = mergeData(_data, incoming);
+    final r = mergeData(_data, migrate(incoming));
     if (r.changed > 0) {
       _data = r.data;
       _changed(local: false);
@@ -212,7 +235,7 @@ class Store extends ChangeNotifier {
   }
 
   void replaceAll(AppData d) {
-    _data = d;
+    _data = migrate(d);
     _changed();
   }
 

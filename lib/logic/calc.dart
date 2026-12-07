@@ -2,6 +2,8 @@ import '../core/dates.dart';
 import '../core/format.dart';
 import '../data/store.dart';
 import '../models/models.dart';
+import 'cards.dart';
+import 'wealth.dart';
 
 /// Whose entries to include. null personId = both.
 class PersonFilter {
@@ -388,6 +390,44 @@ class Calc {
         out.add(Alert(AlertLevel.warn, '${u.title} due ${dl == 0 ? 'today' : 'on ${fmtDayMonth(u.date)}'}',
             '${inr(u.amount)}.'));
       }
+    }
+    for (final lb in lowBalances(s, now: now)) {
+      out.add(Alert(AlertLevel.bad, 'Add ${inr(lb.shortBy)} to ${lb.account.name} by ${fmtDayMonth(lb.date)}',
+          'Otherwise "${lb.payment}" can\'t be paid from it.'));
+    }
+    final cc = CardCalc(s, now);
+    for (final card in s.accounts.where((a) => a.type == AccountType.card && !a.archived)) {
+      final st = cc.billStatus(card);
+      if (st.remaining <= 0) continue;
+      final due = st.statement.cycle.due;
+      final dl = due.difference(now).inDays;
+      if (dl < 0) {
+        out.add(Alert(AlertLevel.bad, '${card.name} bill overdue', '${inr(st.remaining)} was due on ${fmtDate(due)}.'));
+      } else if (dl <= 5) {
+        out.add(Alert(AlertLevel.warn, '${card.name} bill due ${dl == 0 ? 'today' : 'on ${fmtDayMonth(due)}'}',
+            '${inr(st.remaining)} to pay.'));
+      }
+    }
+    for (final l in s.lendings) {
+      final st = lendingStatus(s, l);
+      if (st.settled || l.dueDate == null) continue;
+      final due = parseDayKey(l.dueDate!);
+      final dl = due.difference(now).inDays;
+      if (dl < 0) {
+        out.add(Alert(AlertLevel.bad, '${l.person} hasn\'t returned ${inr(st.outstanding)}',
+            'Promised by ${fmtDate(due)} (${-dl} days ago).'));
+      } else if (dl <= 3) {
+        out.add(Alert(AlertLevel.warn, '${l.person} should return ${inr(st.outstanding)}',
+            dl == 0 ? 'Due today.' : 'Due on ${fmtDayMonth(due)}.'));
+      }
+    }
+    final last = s.settings.lastCleanupReminder;
+    final created = s.txns.isEmpty ? null : s.txns.map((t) => t.date).reduce((a, b) => a.compareTo(b) < 0 ? a : b);
+    if (created != null &&
+        now.difference(parseDayKey(created)).inDays > 365 &&
+        (last == null || now.difference(parseDayKey(last)).inDays >= 90)) {
+      out.add(Alert(AlertLevel.info, 'Tidy up old history?',
+          'You can export and remove old entries under More → History cleanup. Nothing is deleted automatically.'));
     }
     final loggedToday = s.txns.any((t) => t.type == TxnType.expense && t.date == dayKey(now));
     if (!loggedToday) {
