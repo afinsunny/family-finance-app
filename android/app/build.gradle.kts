@@ -52,6 +52,7 @@ android {
         release {
             // One fixed key so updates install over the old app and Google
             // sign-in (Phase 3) sees the same SHA-1 every time.
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keyProps.isNotEmpty()) signingConfigs.getByName("release")
                             else signingConfigs.getByName("debug")
         }
