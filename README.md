@@ -22,12 +22,13 @@ single-file `family-budget.html` planner. Flutter, Android first.
 Every push to `main` runs analyze and tests and builds a release APK
 (GitHub Actions). The APK is attached to a GitHub release named `Build N`.
 
-The release signing key comes from two repository secrets: `KEYSTORE_BASE64`
-(the .jks file, base64) and `KEYSTORE_PASSWORD`. The workflow writes them to
-`android/app/release.jks` and `android/key.properties`, which git ignores. One
-fixed key is needed so updates install over the old app without losing data,
-and so Google sign-in (Phase 3) always sees the same SHA-1. Without the
-secrets, builds fall back to a throwaway debug key.
+The release signing key is committed in this private repository
+(`android/app/release.jks` + `android/key.properties`), as Afin chose on
+2026-12-07, so every build has the same signature: updates install over the old
+app without losing data, and Google sign-in (Phase 3) always sees the same
+SHA-1. Keep the repository private.
+
+Release key SHA-1: `E3:87:3D:3D:AF:90:48:BF:29:DC:9B:9A:A9:8C:ED:75:94:E0:8F:B7`
 
 ## Phases
 
